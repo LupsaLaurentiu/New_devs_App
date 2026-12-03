@@ -2,10 +2,9 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, EmailStr
 from typing import Optional, Dict, Any
 from ...database import supabase
-from ...core.tenant_resolver import TenantResolver
+from supabase import create_client
 from ...models.auth import Permission
 import logging
-import hashlib
 from datetime import datetime, timedelta
 import jwt
 from ...config import settings
@@ -99,21 +98,17 @@ async def login(request: LoginRequest):
                 }
             )
         
-        # For other users, check if they exist in the database
-        # This is a simplified auth - in production you'd check password hashes
         try:
-            # Check if user exists in Supabase auth
-            user_result = supabase.auth.admin.list_users()
-            users = user_result if hasattr(user_result, '__iter__') else []
-            
+            supabase_key = settings.supabase_anon_key or settings.supabase_service_role_key
             user = None
-            for u in users:
-                if u.email and u.email.lower() == email:
-                    user = u
-                    break
-                    
+            if settings.supabase_url and supabase_key:
+                # Use a separate client so a login cannot mutate the shared service session.
+                auth_client = create_client(settings.supabase_url, supabase_key)
+                try:
+                    user = auth_client.auth.sign_in_with_password({"email": email, "password": password}).user
+                except Exception:
+                    logger.info("[LOGIN] Credentials could not be verified for %s", email)
             if not user:
-                logger.warning(f"[LOGIN] User not found: {email}")
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Invalid credentials"
@@ -144,7 +139,7 @@ async def login(request: LoginRequest):
             )
             
             # Resolve tenant ID
-            tenant_id = await TenantResolver.resolve_tenant_id(user_id=user.id, user_email=user.email)
+            tenant_id = (user.app_metadata or {}).get("tenant_id")
             
             # Create JWT token
             user_data = {

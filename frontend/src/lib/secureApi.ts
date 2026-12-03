@@ -36,6 +36,19 @@ const getBackendUrl = () => {
 
 const BACKEND_URL = getBackendUrl();
 
+export interface DashboardProperty {
+  id: string;
+  name: string;
+}
+
+export interface DashboardRevenue {
+  property_id: string;
+  total_revenue: string | null;
+  currency: string | null;
+  totals_by_currency: Array<{ currency: string; total_revenue: string }>;
+  reservations_count: number;
+}
+
 export class TenantIsolationError extends Error {
   constructor(message: string) {
     super(message);
@@ -547,6 +560,10 @@ export class SecureAPIClient {
     // Log ALL API requests to track order
     const timestamp = new Date().toISOString();
     console.log(`[API REQUEST] ${timestamp} - ${method} ${endpoint}`);
+
+    if (options.cache === 'no-store') {
+      return this.executeRequest<T>(endpoint, options, null, false);
+    }
 
     // Create a tenant-isolated unique key for this request
     const tenantId = await this.getTenantId();
@@ -1449,23 +1466,15 @@ export class SecureAPIClient {
   }
 
   // ============= DASHBOARD API =============
-  /**
-   * Get dashboard summary with optional simulation header
-   */
-  async getDashboardSummary(propertyId: string, options?: { simulatedTenant?: string, timestamp?: number }) {
+  async getDashboardProperties() {
+    return this.request<DashboardProperty[]>('/api/v1/dashboard/properties', { cache: 'no-store' });
+  }
+
+  async getDashboardSummary(propertyId: string, { year, month }: { year?: number; month?: number } = {}) {
     const queryParams = new URLSearchParams({ property_id: propertyId });
-    if (options?.timestamp) {
-      queryParams.append('_t', options.timestamp.toString());
-    }
-
-    const requestOptions: RequestInit = {};
-    if (options?.simulatedTenant) {
-      requestOptions.headers = {
-        'X-Simulated-Tenant': options.simulatedTenant
-      };
-    }
-
-    return this.request<any>(`/api/v1/dashboard/summary?${queryParams}`, requestOptions);
+    if (year !== undefined) queryParams.set('year', String(year));
+    if (month !== undefined) queryParams.set('month', String(month));
+    return this.request<DashboardRevenue>(`/api/v1/dashboard/summary?${queryParams}`, { cache: 'no-store' });
   }
 
   async uploadCompanyLogo(logo_url: string) {

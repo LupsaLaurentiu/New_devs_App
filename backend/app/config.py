@@ -1,8 +1,10 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
 from typing import Dict, Optional, Union, List
 import json
 import os
 import logging
+import secrets
 
 logger = logging.getLogger(__name__)
 
@@ -11,7 +13,7 @@ class Settings(BaseSettings):
     # Core settings
     database_url: str = "postgresql://postgres:postgres@db:5432/propertyflow"
     redis_url: str = "redis://redis:6379/0"
-    secret_key: str = "debug_challenge_secret"
+    secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
     
     # Optional legacy settings
     supabase_url: Optional[str] = None
@@ -35,8 +37,7 @@ class Settings(BaseSettings):
             'TOKEN_ENCRYPTION_KEY': os.getenv('TOKEN_ENCRYPTION_KEY'),
             'SUPABASE_URL': os.getenv('SUPABASE_URL'), 
             'SUPABASE_SERVICE_ROLE_KEY': os.getenv('SUPABASE_SERVICE_ROLE_KEY'),
-            'SUPABASE_JWT_SECRET': os.getenv('SUPABASE_JWT_SECRET'),
-            'SECRET_KEY': os.getenv('SECRET_KEY')
+            'SUPABASE_JWT_SECRET': os.getenv('SUPABASE_JWT_SECRET')
         }
         
         for var_name, value in critical_env_vars.items():
@@ -55,8 +56,7 @@ class Settings(BaseSettings):
             'token_encryption_key': getattr(self, 'token_encryption_key', None),
             'supabase_url': getattr(self, 'supabase_url', None),
             'supabase_service_role_key': getattr(self, 'supabase_service_role_key', None),
-            'supabase_jwt_secret': getattr(self, 'supabase_jwt_secret', None),
-            'secret_key': getattr(self, 'secret_key', None)
+            'supabase_jwt_secret': getattr(self, 'supabase_jwt_secret', None)
         }
         
         for field_name, value in loaded_values.items():
